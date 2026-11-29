@@ -1,118 +1,306 @@
-BURNFLUID — AI PROMPT LOG
-========================================
+import csv
+import math
+import os
 
-Course: HIM 2213 — Intermediate Programming
-Project: BurnFluid — Burn Fluid Resuscitation Support Tool
-Team Member: Bothainah Mohamed
-GitHub Username: bothainah506
-Assigned Module: burn_calculations.py
-AI Tools: ChatGPT and GitHub Copilot
-Development Environment: GitHub Codespaces
-Date: 28 November 2026
+FIELDNAMES = [
+    "emirates_id",
+    "patient_name",
+    "patient_age",
+    "patient_weight_kg",
+    "tbsa_percent",
+    "hours_since_burn",
+    "fluid_given_ml",
+    "fluid_phase",
+    "inhalation_injury",
+    "total_fluid_ml",
+    "phase_target_ml",
+    "remaining_fluid_ml",
+    "estimated_rate_ml_hr",
+    "current_phase",
+]
 
-Documentation Note:
-The following entries summarize the main AI prompts and their documented development outcomes.
+INT_FIELDS = {"patient_age"}
+FLOAT_FIELDS = {
+    "patient_weight_kg",
+    "tbsa_percent",
+    "hours_since_burn",
+    "fluid_given_ml",
+    "total_fluid_ml",
+    "phase_target_ml",
+    "remaining_fluid_ml",
+    "estimated_rate_ml_hr",
+}
+BOOL_FIELDS = {"inhalation_injury"}
 
-========================================
-PROMPT 01 — PATIENT INPUT AND VALIDATION
-========================================
 
-Prompt Summary:
-Develop a text-based Python console application. Do not create a website or use HTML, JavaScript, or TypeScript. Modify only burn_calculations.py. Implement fictional adult patient data collection with appropriate input validation, clear measurement units, error handling, and an educational disclaimer. Do not implement the calculation logic at this stage.
+def _is_missing_or_none(value):
+    # Check if value is missing or represents None
+    if value is None:
+        return True
+    if isinstance(value, str) and value.strip().lower() in ("", "none", "null", "nan"):
+        return True
+    return False
 
-Outcome:
-The patient input collection and validation functionality was implemented. Invalid entries were rejected, and users were allowed to enter corrected values.
 
-Verification:
-Test 02 demonstrated successful rejection and correction of invalid age, weight, TBSA percentage, and injury time inputs.
+def _parse_bool(value):
+    # Support bool, numeric, and True/False/Yes/No/Y/N strings
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError(f"Non-finite boolean value: {value!r}")
+        return bool(value)
+    if isinstance(value, str):
+        val = value.strip().lower()
+        if val in ("true", "1", "yes", "y"):
+            return True
+        if val in ("false", "0", "no", "n"):
+            return False
+    raise ValueError(f"Invalid boolean value: {value!r}")
 
-GitHub Commit: 48c5c68
-Commit Message: Implement and validate fictional patient input
 
-========================================
-PROMPT 02 — BURN FLUID CALCULATION LOGIC
-========================================
+def _parse_int(value):
+    # Parse whole integer values and reject fractional or non-finite numbers
+    if _is_missing_or_none(value):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid integer value: {value!r}")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            raise ValueError(f"Invalid integer value: {value!r}")
+        return int(value)
+    if isinstance(value, str):
+        text = value.strip()
+        try:
+            return int(text)
+        except ValueError:
+            num = float(text)
+            if not math.isfinite(num) or not num.is_integer():
+                raise ValueError(f"Invalid integer value: {value!r}")
+            return int(num)
+    raise ValueError(f"Invalid integer value: {value!r}")
 
-Prompt Summary:
-Implement educational burn fluid estimation logic using the fictional patient information. Calculate the illustrative first 24-hour fluid requirement, identify the current fluid administration phase, determine the remaining phase volume and time, and calculate an educational hourly estimate when appropriate.
 
-Outcome:
-The educational calculation functionality was implemented with conditional logic and structured calculation results.
+def _parse_float(value):
+    # Parse finite float values and keep None for unavailable results
+    if _is_missing_or_none(value):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid float value: {value!r}")
+    if isinstance(value, (int, float)):
+        num = float(value)
+        if not math.isfinite(num):
+            raise ValueError(f"Non-finite float value: {value!r}")
+        return num
+    if isinstance(value, str):
+        text = value.strip()
+        num = float(text)
+        if not math.isfinite(num):
+            raise ValueError(f"Non-finite float value: {value!r}")
+        return num
+    raise ValueError(f"Invalid float value: {value!r}")
 
-Verification:
-Test 01 and Test 07 demonstrated successful first-phase and second-phase calculations.
 
-GitHub Commit: 8f6e6a3
-Commit Message: Implement educational burn fluid calculation logic
+def _validate_required_fields(normalized):
+    # Validate required patient fields and sensible positive ranges
+    if not normalized["emirates_id"]:
+        raise ValueError("emirates_id is required.")
+    if not normalized["patient_name"]:
+        raise ValueError("patient_name is required.")
+    if normalized["patient_age"] is not None and normalized["patient_age"] <= 0:
+        raise ValueError("patient_age must be greater than 0.")
+    if normalized["patient_weight_kg"] is not None and normalized["patient_weight_kg"] <= 0:
+        raise ValueError("patient_weight_kg must be greater than 0.")
+    if normalized["tbsa_percent"] is not None and not (0 <= normalized["tbsa_percent"] <= 100):
+        raise ValueError("tbsa_percent must be between 0 and 100.")
+    if normalized["hours_since_burn"] is not None and normalized["hours_since_burn"] < 0:
+        raise ValueError("hours_since_burn cannot be negative.")
+    if normalized["fluid_given_ml"] is not None and normalized["fluid_given_ml"] < 0:
+        raise ValueError("fluid_given_ml cannot be negative.")
 
-========================================
-PROMPT 03 — EDUCATIONAL SAFETY ALERTS AND EDGE CASE HANDLING
-========================================
 
-Prompt Summary:
-Implement educational safety alerts and handle inconsistent or incomplete patient information, including unknown fluid administration phases, phase mismatches, excess recorded fluid volumes, reported inhalation injuries, and insufficient remaining time.
+def _normalize_record(record):
+    # Normalize a record dictionary and enforce types
+    if not isinstance(record, dict):
+        raise TypeError("Each record must be a dictionary.")
 
-Outcome:
-Educational alerts and review conditions were implemented. The module withholds the hourly estimate when relevant review conditions are detected.
+    normalized = {}
+    for field in FIELDNAMES:
+        raw_val = record.get(field, None)
 
-Verification:
-Tests 03, 04, 05, and 06 demonstrated the expected review conditions and educational alerts.
+        if field in BOOL_FIELDS:
+            if _is_missing_or_none(raw_val):
+                normalized[field] = False
+            else:
+                normalized[field] = _parse_bool(raw_val)
+        elif field in INT_FIELDS:
+            normalized[field] = _parse_int(raw_val)
+        elif field in FLOAT_FIELDS:
+            normalized[field] = _parse_float(raw_val)
+        else:
+            if raw_val is None:
+                normalized[field] = ""
+            else:
+                normalized[field] = str(raw_val).strip()
 
-GitHub Commit: da4a396
+    _validate_required_fields(normalized)
+    return normalized
 
-========================================
-PROMPT 3.1 — FLOATING-POINT BOUNDARY FIX
-========================================
 
-Prompt Summary:
-Correct the floating-point precision issue affecting the educational remaining-time safeguard. Use math.isclose() with an appropriate absolute tolerance to prevent numerical representation differences from bypassing the safeguard.
+def _format_csv_value(value):
+    # Format values safely for CSV output
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    return str(value)
 
-Problem Identified:
-Subtracting 23.9 from 24 hours may produce a floating-point value slightly greater than 0.1.
 
-Action Taken:
-Implemented the is_at_or_below_classroom_time_threshold() helper function using a direct comparison and math.isclose(), with a relative tolerance of 0.0 and an absolute tolerance of 1e-12.
+def save_records(records, filename="burn_records.csv"):
+    # Validate all records first, write to a temp file, then atomically replace target
+    if not isinstance(records, list) or not filename:
+        return False
 
-Outcome:
-The calculation logic checks the numerical safeguard before calculating the hourly estimate.
+    prepared_rows = []
+    tmp_path = f"{filename}.tmp"
+    try:
+        for rec in records:
+            clean_rec = _normalize_record(rec)
+            row = {field: _format_csv_value(clean_rec.get(field)) for field in FIELDNAMES}
+            prepared_rows.append(row)
 
-Verification:
-Test 08 confirmed that 23.99 hours triggered the safeguard and withheld the hourly estimate. Exact boundary verification at 23.9 hours remains a final testing check.
+        parent_dir = os.path.dirname(os.path.abspath(filename))
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
 
-GitHub Commit: da4a396
-Commit Message: Implement educational safety alerts and fix floating-point boundary handling
+        with open(tmp_path, mode="w", newline="", encoding="utf-8") as csv_file:
+            writer = csv.DictWriter(csv_file, fieldnames=FIELDNAMES)
+            writer.writeheader()
+            writer.writerows(prepared_rows)
 
-========================================
-PROMPT 04 — FINAL RESULTS DISPLAY
-========================================
+        os.replace(tmp_path, filename)
+        return True
+    except Exception as exc:
+        print(f"Warning: Failed to save records to '{filename}': {exc}")
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        return False
 
-Prompt Summary:
-Implement display_estimation_results(patient_data, calculation_results, safety_alerts) to present fictional patient information, educational calculation results, review conditions, and safety alerts in a clear and organized console format.
 
-Outcome:
-The formatted results display was implemented with structured sections, clear measurement units, educational warnings, and appropriate handling of unavailable calculation values.
+def load_records(filename="burn_records.csv"):
+    # Load valid records row by row, warn on invalid rows, and report file read errors
+    if not filename or not os.path.exists(filename):
+        return []
 
-Verification:
-The eight documented test scenarios demonstrated the display of calculation results, review conditions, and educational alerts.
+    records = []
+    try:
+        with open(filename, mode="r", newline="", encoding="utf-8") as csv_file:
+            reader = csv.DictReader(csv_file)
+            for row_num, row in enumerate(reader, start=2):
+                if not row:
+                    continue
+                try:
+                    cleaned = _normalize_record(row)
+                    records.append(cleaned)
+                except Exception as row_err:
+                    print(f"Warning: Skipping invalid row {row_num} in '{filename}': {row_err}")
+        return records
+    except OSError as file_err:
+        print(f"Error: Could not read '{filename}': {file_err}")
+        raise
 
-GitHub Commit: 60c7872
-Commit Message: Implement formatted educational results display
 
-========================================
-INDIVIDUAL DEVELOPMENT SUMMARY
-========================================
+def check_duplicate_id(records, emirates_id):
+    # Check duplicate Emirates ID using a set
+    if not records or not emirates_id:
+        return False
 
-Module: burn_calculations.py
-Main prompt entries: 4
-Additional debugging prompt entry: 1
-Documented test scenarios: 8
-Passed scenarios: 8
-Failed scenarios: 0
+    target_id = str(emirates_id).strip()
+    existing_ids = {
+        str(rec.get("emirates_id", "")).strip()
+        for rec in records
+        if isinstance(rec, dict) and rec.get("emirates_id") is not None
+    }
+    return target_id in existing_ids
 
-The documented results apply only to the tested calculation module. Integrated application testing is required after combining the team members' modules.
 
-BurnFluid is an educational simulation tool. It is not intended for clinical use and does not replace professional clinical judgment or approved hospital treatment protocols.
+def search_record(records, emirates_id):
+    # Find and return matching patient record dict by Emirates ID
+    if not records or not emirates_id:
+        return None
 
-========================================
-END OF INDIVIDUAL PROMPT LOG
-========================================
+    target_id = str(emirates_id).strip()
+    for rec in records:
+        if isinstance(rec, dict) and str(rec.get("emirates_id", "")).strip() == target_id:
+            return rec
+    return None
+
+
+def sort_records(records, descending=True):
+    # Sort valid TBSA values and place None/missing TBSA at the end in both directions
+    if not records:
+        return []
+
+    valid_items = []
+    none_items = []
+
+    for item in records:
+        val = item.get("tbsa_percent", None) if isinstance(item, dict) else None
+        parsed = _parse_float(val)
+        if parsed is None:
+            none_items.append(item)
+        else:
+            valid_items.append((parsed, item))
+
+    valid_items.sort(key=lambda pair: pair[0], reverse=bool(descending))
+    sorted_valid = [pair[1] for pair in valid_items]
+    return sorted_valid + none_items
+
+
+def _fmt_display_num(value, suffix=""):
+    # Display None as 'Unavailable' without units, and numeric values with optional unit
+    parsed = _parse_float(value)
+    if parsed is None:
+        return "Unavailable"
+    return f"{parsed}{suffix}"
+
+
+def view_records(records):
+    # Print educational reminder and formatted patient records to the console
+    print(
+        "\n[Educational Use Only - Fictional/Simulated Data] "
+        "Not for clinical decision-making."
+    )
+    if not records:
+        print("No patient burn records found.")
+        return
+
+    print("--- Patient Burn Records ---")
+    for idx, rec in enumerate(records, start=1):
+        if not isinstance(rec, dict):
+            continue
+        eid = rec.get("emirates_id") or "Unavailable"
+        name = rec.get("patient_name") or "Unavailable"
+        age_val = _parse_int(rec.get("patient_age"))
+        age_str = str(age_val) if age_val is not None else "Unavailable"
+        weight_str = _fmt_display_num(rec.get("patient_weight_kg"), " kg")
+        tbsa_str = _fmt_display_num(rec.get("tbsa_percent"), "%")
+        hours_str = _fmt_display_num(rec.get("hours_since_burn"), " hrs")
+        given_str = _fmt_display_num(rec.get("fluid_given_ml"), " mL")
+        total_str = _fmt_display_num(rec.get("total_fluid_ml"), " mL")
+        rem_str = _fmt_display_num(rec.get("remaining_fluid_ml"), " mL")
+        rate_str = _fmt_display_num(rec.get("estimated_rate_ml_hr"), " mL/hr")
+        phase = rec.get("current_phase") or rec.get("fluid_phase") or "Unavailable"
+        inhal = rec.get("inhalation_injury", False)
+
+        print(
+            f"{idx}. ID: {eid} | Name: {name} | Age: {age_str} | "
+            f"Weight: {weight_str} | TBSA: {tbsa_str} | Hours: {hours_str} | "
+            f"Given: {given_str} | Total: {total_str} | Remaining: {rem_str} | "
+            f"Rate: {rate_str} | Phase: {phase} | Inhalation: {inhal}"
+        )
