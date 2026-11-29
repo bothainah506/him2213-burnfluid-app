@@ -1,5 +1,4 @@
-@@ -0,0 +1,118 @@
-BURNFLUID — AI PROMPT LOG
+BURNFLUID — TEAM AI PROMPT LOG
 ========================================
 
 Course: HIM 2213 — Intermediate Programming
@@ -78,7 +77,8 @@ Outcome:
 The calculation logic checks the numerical safeguard before calculating the hourly estimate.
 
 Verification:
-Test 08 confirmed that 23.99 hours triggered the safeguard and withheld the hourly estimate. Exact boundary verification at 23.9 hours remains a final testing check.
+Test 08 confirmed that 23.99 hours triggered the educational numerical safeguard and withheld the hourly estimate.
+Test 09 confirmed that the exact 23.9-hour boundary also triggered the safeguard and withheld the hourly estimate. This test displayed Review Required and 0.10 remaining hours.
 
 GitHub Commit: da4a396
 Commit Message: Implement educational safety alerts and fix floating-point boundary handling
@@ -94,7 +94,7 @@ Outcome:
 The formatted results display was implemented with structured sections, clear measurement units, educational warnings, and appropriate handling of unavailable calculation values.
 
 Verification:
-The eight documented test scenarios demonstrated the display of calculation results, review conditions, and educational alerts.
+The nine documented individual test scenarios demonstrated the display of calculation results, review conditions, and educational alerts.
 
 GitHub Commit: 60c7872
 Commit Message: Implement formatted educational results display
@@ -106,14 +106,67 @@ INDIVIDUAL DEVELOPMENT SUMMARY
 Module: burn_calculations.py
 Main prompt entries: 4
 Additional debugging prompt entry: 1
-Documented test scenarios: 8
-Passed scenarios: 8
+Documented test scenarios: 9
+Passed scenarios: 9
 Failed scenarios: 0
 
-The documented results apply only to the tested calculation module. Integrated application testing is required after combining the team members' modules.
+The documented results apply only to the tested calculation module. The integrated application is documented separately below.
+
+========================================
+INTEGRATION DEVELOPMENT SUMMARY
+========================================
+
+Reconstructed development summary:
+The integration work connected burn_calculations.py and record_manager.py through main.py. The main application menu was added with five choices: new fictional burn case, view records, search by Emirates ID, sort by TBSA, and save and exit.
+
+The integration preserved all nine fictional patient input fields and mapped the calculation return values to the record-manager CSV fields. It also kept unavailable values as None and prevented error-status cases from being added to saved records.
+
+The CSV reload bug was addressed by adding conversion for saved True and False strings before validation. The conversion also preserved Y/N support and rejected missing or invalid values.
+
+GitHub Commit: 6f48ea6
+
+Documented integration testing:
+The integrated application completed 10 successful documented manual tests:
+
+1. Startup with no saved records: started successfully with an empty record list.
+2. First patient creation: created a fictional patient and displayed an educational calculation.
+3. Second patient creation: created another fictional patient without replacing the first record.
+4. View records: displayed the saved in-memory patient records.
+5. Search by Emirates ID: found a fictional record using a valid Emirates ID.
+6. Sort by TBSA: sorted displayed records from highest to lowest TBSA.
+7. Duplicate ID rejection: rejected an Emirates ID that was already in the record list.
+8. Save and exit: saved records to burn_records.csv and exited successfully.
+9. Restart and reload records: restarted the application and loaded the saved fictional records.
+10. Invalid menu choices: choices 9 and abc were rejected and the menu remained available.
 
 BurnFluid is an educational simulation tool. It is not intended for clinical use and does not replace professional clinical judgment or approved hospital treatment protocols.
 
 ========================================
-END OF INDIVIDUAL PROMPT LOG
+SHAMMA RECORD MANAGEMENT PROMPT LOG
+========================================
+
+Reconstructed development summary:
+Shamma's assigned work covered record management, CSV handling, searching, sorting, and duplicate Emirates ID detection in record_manager.py.
+
+This section does not contain original Shamma prompts because those prompts are not available in the existing verified conversation evidence. It is not presented as a complete prompt record and will be expanded only when Shamma's original prompt evidence is available.
+
+========================================
+README DOCUMENTATION SUMMARY
+========================================
+
+Reconstructed development summary:
+The README was updated to describe the final implemented BurnFluid application. It documents:
+
+- The actual Python files and application features.
+- The python main.py run command.
+- All nine required programming concepts with actual filenames and function names.
+- The tuples-or-sets and searching-or-sorting advanced concept categories.
+- Additional CSV normalization, atomic replacement, validation, and overwrite protection features.
+- Individual calculation testing separately from manual integration testing and temporary automated CSV testing.
+- The educational disclaimer and fictional-patient requirement.
+
+GitHub Commit: ba276f5
+
+========================================
+END OF TEAM AI PROMPT LOG
 ========================================
