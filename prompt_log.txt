@@ -145,10 +145,36 @@ BurnFluid is an educational simulation tool. It is not intended for clinical use
 SHAMMA RECORD MANAGEMENT PROMPT LOG
 ========================================
 
-Reconstructed development summary:
-Shamma's assigned work covered record management, CSV handling, searching, sorting, and duplicate Emirates ID detection in record_manager.py.
+1. Initial record_manager.py (Save / Load / Duplicate ID / Search / Sort / View)
 
-This section does not contain original Shamma prompts because those prompts are not available in the existing verified conversation evidence. It is not presented as a complete prompt record and will be expanded only when Shamma's original prompt evidence is available.
+Prompt:
+
+Create record_manager.py for a Python console burn fluid app using 14 fields and burn_records.csv. Implement save_records(), load_records(), check_duplicate_id() using a set, search_record(), sort_records() by tbsa_percent, and view_records(), restoring proper types (int, float, bool) and handling missing files safely.
+
+Result:
+
+Created the six functions with all 14 agreed fields, CSV reading/writing in burn_records.csv, type restoration, duplicate Emirates ID checking using a set, searching, sorting by tbsa_percent, and console display.
+
+2. Handling None vs. 0 and Safe CSV Saving
+
+Prompt:
+
+Update record_manager.py to distinguish None (unavailable result) from 0 / 0.0 (numeric zero) without passing None to float() or int(). Also make save_records() validate records first, write to a temporary file (burn_records.csv.tmp), and replace the original CSV via os.replace() only on success so existing data is never lost if saving fails.
+
+Result:
+
+Kept 0 / 0.0 as numeric values, preserved None for unavailable calculation results, and protected the existing CSV file on failed saves using a temporary file and os.replace().
+
+3. Fixing None Sorting Order and Invalid CSV Rows
+
+Prompt:
+
+Modify only record_manager.py to fix remaining issues: (1) place None TBSA values at the end in both ascending and descending sort order; (2) in load_records(), skip invalid rows with a warning while keeping valid rows, and report file read errors instead of silently returning an empty list; (3) show "Unavailable" without units for None in _fmt_display_num(); (4) validate required fields, reject non-finite numbers and fractional ages, and support Y/N booleans; (5) add an educational-only / fictional-data notice in view_records().
+
+Result:
+
+Updated sort_records() to place None TBSA values at the end in both ascending and descending order, skipped invalid CSV rows with a warning while keeping valid rows, reported file read errors clearly, displayed "Unavailable" without units for None, enforced input validation and Y/N boolean parsing, and added the educational/fictional-data disclaimer in view_records().
+
 
 ========================================
 README DOCUMENTATION SUMMARY
