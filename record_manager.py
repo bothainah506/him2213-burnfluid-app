@@ -1,4 +1,5 @@
 import csv
+import os
 
 FIELDNAMES = [
     "emirates_id",
@@ -17,7 +18,8 @@ FIELDNAMES = [
     "current_phase",
 ]
 
-FLOAT_FIELDS = [
+INT_FIELDS = {"patient_age"}
+FLOAT_FIELDS = {
     "patient_weight_kg",
     "tbsa_percent",
     "hours_since_burn",
@@ -26,133 +28,232 @@ FLOAT_FIELDS = [
     "phase_target_ml",
     "remaining_fluid_ml",
     "estimated_rate_ml_hr",
-]
+}
+BOOL_FIELDS = {"inhalation_injury"}
+
+
+def _is_missing_or_none(value):
+    if value is None:
+        return True
+    if isinstance(value, str) and value.strip().lower() in ("", "none", "null", "nan"):
+        return True
+    return False
 
 
 def _parse_bool(value):
-    """Convert CSV/input value into a genuine Python boolean."""
     if isinstance(value, bool):
         return value
-    cleaned = str(value).strip().lower()
-    if cleaned in {"true", "1", "yes", "y"}:
-        return True
-    if cleaned in {"false", "0", "no", "n", ""}:
-        return False
-    raise ValueError(f"Invalid boolean value: {value}")
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        val = value.strip().lower()
+        if val in ("true", "1", "yes"):
+            return True
+        if val in ("false", "0", "no"):
+            return False
+    raise ValueError(f"Invalid boolean value: {value!r}")
 
 
-def _parse_age(value):
-    """Convert age to int when possible, or float if decimal."""
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return int(value) if float(value).is_integer() else float(value)
-    text = str(value).strip()
-    num = float(text)
-    return int(num) if num.is_integer() else num
+def _parse_int(value):
+    if _is_missing_or_none(value):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid integer value: {value!r}")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if value != value:  # NaN check
+            return None
+        return int(value)
+    if isinstance(value, str):
+        text = value.strip()
+        return int(text)
+    raise ValueError(f"Invalid integer value: {value!r}")
+
+
+def _parse_float(value):
+    if _is_missing_or_none(value):
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid float value: {value!r}")
+    if isinstance(value, (int, float)):
+        num = float(value)
+        return None if num != num else num
+    if isinstance(value, str):
+        text = value.strip()
+        num = float(text)
+        return None if num != num else num
+    raise ValueError(f"Invalid float value: {value!r}")
+
+
+def _normalize_record(record):
+    """Validate a record dict and normalize field types while preserving None vs 0."""
+    if not isinstance(record, dict):
+        raise TypeError("Each record must be a dictionary.")
+
+    normalized = {}
+    for field in FIELDNAMES:
+        raw_val = record.get(field, None)
+
+        if field in BOOL_FIELDS:
+            if _is_missing_or_none(raw_val):
+                normalized[field] = False
+            else:
+                normalized[field] = _parse_bool(raw_val)
+        elif field in INT_FIELDS:
+            normalized[field] = _parse_int(raw_val)
+        elif field in FLOAT_FIELDS:
+            normalized[field] = _parse_float(raw_val)
+        else:
+            if raw_val is None:
+                normalized[field] = ""
+            else:
+                normalized[field] = str(raw_val).strip()
+
+    if not normalized["emirates_id"]:
+        raise ValueError("emirates_id is required and cannot be empty.")
+
+    return normalized
+
+
+def _format_csv_value(value):
+    """Convert Python values safely for CSV writing without losing None."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    return str(value)
 
 
 def save_records(records, filename="burn_records.csv"):
-    """Save a list of patient record dictionaries to a CSV file."""
+    """Safely save patient records to CSV using a temp file and atomic replacement."""
+    if not isinstance(records, list) or not filename:
+        return False
+
+    prepared_rows = []
     try:
-        with open(filename, mode="w", newline="", encoding="utf-8") as file:
-            writer = csv.DictWriter(file, fieldnames=FIELDNAMES)
+        for rec in records:
+            clean_rec = _normalize_record(rec)
+            row = {field: _format_csv_value(clean_rec.get(field)) for field in FIELDNAMES}
+            prepared_rows.append(row)
+
+        parent_dir = os.path.dirname(os.path.abspath(filename))
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+
+        tmp_path = f"{filename}.tmp"
+        with open(tmp_path, mode="w", newline="", encoding="utf-8") as csv_file:
+            writer = csv.DictWriter(csv_file, fieldnames=FIELDNAMES)
             writer.writeheader()
-            for record in records:
-                row = {
-                    "emirates_id": str(record.get("emirates_id", "")).strip(),
-                    "patient_name": str(record.get("patient_name", "")).strip(),
-                    "patient_age": _parse_age(record.get("patient_age", 0)),
-                    "patient_weight_kg": float(record.get("patient_weight_kg", 0.0)),
-                    "tbsa_percent": float(record.get("tbsa_percent", 0.0)),
-                    "hours_since_burn": float(record.get("hours_since_burn", 0.0)),
-                    "fluid_given_ml": float(record.get("fluid_given_ml", 0.0)),
-                    "fluid_phase": str(record.get("fluid_phase", "")).strip(),
-                    "inhalation_injury": _parse_bool(record.get("inhalation_injury", False)),
-                    "total_fluid_ml": float(record.get("total_fluid_ml", 0.0)),
-                    "phase_target_ml": float(record.get("phase_target_ml", 0.0)),
-                    "remaining_fluid_ml": float(record.get("remaining_fluid_ml", 0.0)),
-                    "estimated_rate_ml_hr": float(record.get("estimated_rate_ml_hr", 0.0)),
-                    "current_phase": str(record.get("current_phase", "")).strip(),
-                }
-                writer.writerow(row)
+            writer.writerows(prepared_rows)
+
+        os.replace(tmp_path, filename)
         return True
-    except (OSError, ValueError, TypeError) as error:
-        print(f"Error saving records: {error}")
+    except Exception:
+        tmp_path = f"{filename}.tmp"
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
         return False
 
 
 def load_records(filename="burn_records.csv"):
-    """Load patient records from CSV and preserve numeric and boolean types."""
-    loaded_records = []
+    """Load patient records from CSV and restore exact types (None preserved)."""
+    if not filename or not os.path.exists(filename):
+        return []
+
+    records = []
     try:
-        with open(filename, mode="r", newline="", encoding="utf-8") as file:
-            reader = csv.DictReader(file)
+        with open(filename, mode="r", newline="", encoding="utf-8") as csv_file:
+            reader = csv.DictReader(csv_file)
             for row in reader:
-                try:
-                    patient = {
-                        "emirates_id": row["emirates_id"].strip(),
-                        "patient_name": row["patient_name"].strip(),
-                        "patient_age": _parse_age(row["patient_age"]),
-                        "patient_weight_kg": float(row["patient_weight_kg"].strip()),
-                        "tbsa_percent": float(row["tbsa_percent"].strip()),
-                        "hours_since_burn": float(row["hours_since_burn"].strip()),
-                        "fluid_given_ml": float(row["fluid_given_ml"].strip()),
-                        "fluid_phase": row["fluid_phase"].strip(),
-                        "inhalation_injury": _parse_bool(row["inhalation_injury"]),
-                        "total_fluid_ml": float(row["total_fluid_ml"].strip()),
-                        "phase_target_ml": float(row["phase_target_ml"].strip()),
-                        "remaining_fluid_ml": float(row["remaining_fluid_ml"].strip()),
-                        "estimated_rate_ml_hr": float(row["estimated_rate_ml_hr"].strip()),
-                        "current_phase": row["current_phase"].strip(),
-                    }
-                    loaded_records.append(patient)
-                except (KeyError, ValueError, AttributeError, TypeError):
-                    print("Skipping a row with invalid or missing fields.")
-    except FileNotFoundError:
+                if not row:
+                    continue
+                cleaned = _normalize_record(row)
+                records.append(cleaned)
+        return records
+    except Exception:
         return []
-    except OSError as error:
-        print(f"Error reading file: {error}")
-        return []
-    return loaded_records
 
 
 def check_duplicate_id(records, emirates_id):
-    """Return True if emirates_id already exists in records using a set."""
+    """Return True if emirates_id already exists in records, else False."""
+    if not records or not emirates_id:
+        return False
+
     target_id = str(emirates_id).strip()
-    seen_ids = {str(item.get("emirates_id", "")).strip() for item in records}
-    return target_id in seen_ids
-
-
-def view_records(records):
-    """Print all patient records cleanly to the console."""
-    if not records:
-        print("\nNo patient records found.")
-        return
-    print("\n--- Patient Burn Records ---")
-    for idx, rec in enumerate(records, start=1):
-        print(
-            f"{idx}. ID: {rec['emirates_id']} | Name: {rec['patient_name']} | "
-            f"Age: {rec['patient_age']} | Weight: {rec['patient_weight_kg']} kg | "
-            f"TBSA: {rec['tbsa_percent']}% | Hours: {rec['hours_since_burn']} | "
-            f"Given: {rec['fluid_given_ml']} mL | Total: {rec['total_fluid_ml']} mL | "
-            f"Remaining: {rec['remaining_fluid_ml']} mL | Rate: {rec['estimated_rate_ml_hr']} mL/hr | "
-            f"Phase: {rec['current_phase']} ({rec['fluid_phase']}) | "
-            f"Inhalation Injury: {rec['inhalation_injury']}"
-        )
+    existing_ids = {
+        str(rec.get("emirates_id", "")).strip()
+        for rec in records
+        if isinstance(rec, dict) and rec.get("emirates_id") is not None
+    }
+    return target_id in existing_ids
 
 
 def search_record(records, emirates_id):
-    """Find and return a single patient record matching emirates_id, or None."""
+    """Return matching patient record dict by emirates_id, or None if not found."""
+    if not records or not emirates_id:
+        return None
+
     target_id = str(emirates_id).strip()
-    for record in records:
-        if str(record.get("emirates_id", "")).strip() == target_id:
-            return record
+    for rec in records:
+        if isinstance(rec, dict) and str(rec.get("emirates_id", "")).strip() == target_id:
+            return rec
     return None
 
 
 def sort_records(records, descending=True):
-    """Sort patient records by tbsa_percent (highest to lowest by default)."""
-    return sorted(
-        records,
-        key=lambda item: float(item.get("tbsa_percent", 0.0)),
-        reverse=descending,
-    )
+    """Sort patient records by tbsa_percent (None values placed at the end)."""
+    if not records:
+        return []
+
+    def _sort_key(item):
+        val = item.get("tbsa_percent", None) if isinstance(item, dict) else None
+        parsed = _parse_float(val)
+        if parsed is None:
+            # Push None to the end regardless of sort direction
+            return (1, float("inf") if descending else float("-inf"))
+        return (0, parsed)
+
+    return sorted(records, key=_sort_key, reverse=descending)
+
+
+def _fmt_display_num(value, suffix=""):
+    parsed = _parse_float(value)
+    if parsed is None:
+        return "N/A"
+    return f"{parsed}{suffix}"
+
+
+def view_records(records):
+    """Print formatted patient burn records to the console."""
+    if not records:
+        print("No patient burn records found.")
+        return
+
+    print("\n--- Patient Burn Records ---")
+    for idx, rec in enumerate(records, start=1):
+        if not isinstance(rec, dict):
+            continue
+        eid = rec.get("emirates_id", "N/A")
+        name = rec.get("patient_name", "N/A")
+        age_val = _parse_int(rec.get("patient_age"))
+        age_str = str(age_val) if age_val is not None else "N/A"
+        weight_str = _fmt_display_num(rec.get("patient_weight_kg"), " kg")
+        tbsa_str = _fmt_display_num(rec.get("tbsa_percent"), "%")
+        hours_str = _fmt_display_num(rec.get("hours_since_burn"))
+        given_str = _fmt_display_num(rec.get("fluid_given_ml"), " mL")
+        total_str = _fmt_display_num(rec.get("total_fluid_ml"), " mL")
+        rem_str = _fmt_display_num(rec.get("remaining_fluid_ml"), " mL")
+        rate_str = _fmt_display_num(rec.get("estimated_rate_ml_hr"), " mL/hr")
+        phase = rec.get("current_phase") or rec.get("fluid_phase") or "N/A"
+        inhal = rec.get("inhalation_injury", False)
+
+        print(
+            f"{idx}. ID: {eid} | Name: {name} | Age: {age_str} | "
+            f"Weight: {weight_str} | TBSA: {tbsa_str} | Hours: {hours_str} | "
+            f"Given: {given_str} | Total: {total_str} | Remaining: {rem_str} | "
+            f"Rate: {rate_str} | Phase: {phase} | Inhalation: {inhal}"
+        )
