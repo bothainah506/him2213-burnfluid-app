@@ -6,7 +6,7 @@ Project: BurnFluid — Burn Fluid Resuscitation Support Tool
 Team Member: Bothainah Mohamed
 GitHub Username: bothainah506
 Assigned Module: burn_calculations.py
-AI Tools: ChatGPT and GitHub Copilot
+AI Tools: GitHub Copilot
 Development Environment: GitHub Codespaces
 Date: 28 November 2026
 
