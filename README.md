@@ -6,7 +6,7 @@
 - Semester: Fall 202610
 - CRN: 12794
 - Project Type: Python Console Application
-- Team Members: Bothainah Mohamed and Shamma
+- Team Members: Bothainah Mohamed and Shamma Mohammed 
 - Development Environment: GitHub Codespaces
 - Version Control: GitHub
 
