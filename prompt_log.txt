@@ -3,7 +3,7 @@ BURNFLUID — TEAM AI PROMPT LOG
 
 Course: HIM 2213 — Intermediate Programming
 Project: BurnFluid — Burn Fluid Resuscitation Support Tool
-Team Member: Bothainah Mohamed
+Team Member: Bothainah Mohamed Alkaabi 
 GitHub Username: bothainah506
 Assigned Module: burn_calculations.py
 AI Tools: GitHub Copilot
