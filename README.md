@@ -215,7 +215,7 @@ Temporary automated testing was used for save, reload, search, and save-again be
 
 ## 13. AI-Assisted Development
 
-ChatGPT and GitHub Copilot were used to support development, debugging, and documentation.
+GitHub Copilot was used to support development, debugging, and documentation.
 
 The AI-assisted development process is documented in `prompt_log.txt`.
 
